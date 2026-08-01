@@ -9,6 +9,11 @@ export type { TwoTierCacheOptions } from "./TwoTierCache.js";
 export { InMemoryRemoteStore } from "./backends/InMemoryRemoteStore.js";
 export { InMemoryBroadcaster } from "./pubsub/InMemoryBroadcaster.js";
 
+export { RedisRemoteStore } from "./backends/RedisRemoteStore.js";
+export type { RedisLike } from "./backends/RedisRemoteStore.js";
+export { RedisBroadcaster } from "./pubsub/RedisBroadcaster.js";
+export type { RedisBroadcasterOptions, RedisPublisherLike, RedisSubscriberLike } from "./pubsub/RedisBroadcaster.js";
+
 export {
   registerCollection,
   lookupCollection,
