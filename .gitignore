@@ -1,0 +1,11 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.env
+.env.*
+coverage/
+benchmarks/results/*.json
+benchmarks/results/*.png
+!benchmarks/results/.gitkeep
+.DS_Store
+*.log
