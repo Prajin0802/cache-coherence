@@ -3,7 +3,7 @@
  * into a single BENCHMARKS.md at the repo root - the artifact meant to be
  * read on its own, without re-running anything.
  */
-import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { LatencyStats } from "./stats.js";
