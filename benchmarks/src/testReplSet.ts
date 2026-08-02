@@ -1,0 +1,96 @@
+import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
+import net from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { MongoBinary } from "mongodb-memory-server-core";
+import { MongoClient } from "mongodb";
+
+export interface TestReplSet {
+  uri: string;
+  stop(): Promise<void>;
+}
+
+function findFreePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer();
+    server.listen(0, () => {
+      const address = server.address();
+      const port = typeof address === "object" && address ? address.port : undefined;
+      server.close(() => (port ? resolve(port) : reject(new Error("could not allocate a free port"))));
+    });
+    server.on("error", reject);
+  });
+}
+
+/**
+ * A single-node Mongo replica set, spun up per benchmark run so latency and
+ * time-to-consistency numbers reflect a real mongod (with change-stream
+ * support) rather than a mock. Bypasses `MongoMemoryReplSet`'s own
+ * orchestration: its primary-election detection hangs indefinitely against
+ * the binary this environment downloads, so this drives mongod directly
+ * instead (spawn, replSetInitiate, poll `hello`) — the same sequence used by
+ * the watcher package's integration tests.
+ */
+export async function startTestReplSet(): Promise<TestReplSet> {
+  const binaryPath = await MongoBinary.getPath({});
+  const dbPath = await mkdtemp(join(tmpdir(), "cc-bench-mongo-"));
+  const port = await findFreePort();
+
+  const proc: ChildProcessWithoutNullStreams = spawn(binaryPath, [
+    "--port",
+    String(port),
+    "--dbpath",
+    dbPath,
+    "--replSet",
+    "benchset",
+    "--storageEngine",
+    "wiredTiger",
+    "--bind_ip",
+    "127.0.0.1",
+    "--noauth",
+  ]);
+
+  await new Promise<void>((resolve, reject) => {
+    let buffer = "";
+    const onData = (chunk: Buffer) => {
+      buffer += chunk.toString();
+      if (buffer.includes("Waiting for connections")) {
+        proc.stdout.off("data", onData);
+        resolve();
+      }
+    };
+    const onExit = (code: number | null) => reject(new Error(`mongod exited early with code ${code}`));
+    proc.stdout.on("data", onData);
+    proc.once("error", reject);
+    proc.once("exit", onExit);
+  });
+
+  const initClient = new MongoClient(`mongodb://127.0.0.1:${port}/?directConnection=true`);
+  await initClient.connect();
+  await initClient.db("admin").command({
+    replSetInitiate: { _id: "benchset", members: [{ _id: 0, host: `127.0.0.1:${port}` }] },
+  });
+
+  const deadline = Date.now() + 30000;
+  let isPrimary = false;
+  while (Date.now() < deadline) {
+    const hello = await initClient.db("admin").command({ hello: 1 });
+    if (hello.isWritablePrimary) {
+      isPrimary = true;
+      break;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  await initClient.close();
+  if (!isPrimary) throw new Error("replica set never reached a writable primary within 30s");
+
+  return {
+    uri: `mongodb://127.0.0.1:${port}/?replicaSet=benchset`,
+    async stop() {
+      proc.kill();
+      await new Promise((resolve) => proc.once("exit", resolve));
+      await rm(dbPath, { recursive: true, force: true });
+    },
+  };
+}
