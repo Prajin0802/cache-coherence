@@ -1,0 +1,9 @@
+{
+  "mongoUri": "mongodb://mongo:27017/inventory-demo?replicaSet=rs0",
+  "dbName": "inventory-demo",
+  "redisUrl": "redis://redis:6379",
+  "defaultNamespace": "inventory-demo",
+  "collections": [{ "name": "products" }],
+  "broadcast": true,
+  "httpPort": 3100
+}

@@ -113,6 +113,20 @@ describe("TwoTierCache", () => {
     expect(await reader.lookup(locator)).toBeNull(); // told via broadcast; evict() also cleared remote
   });
 
+  it("lookupWithTier reports which tier served the value: local, remote, or miss", async () => {
+    const remote = new InMemoryRemoteStore();
+    const cache = new TwoTierCache({ namespace: "test", remote });
+    const locator = { scope: "widgets", id: "8" };
+
+    expect(await cache.lookupWithTier(locator)).toEqual({ value: null, tier: "miss" });
+
+    await cache.store(locator, "value", {});
+    expect(await cache.lookupWithTier(locator)).toEqual({ value: "value", tier: "remote" });
+
+    // the remote hit above promotes into the local tier, so the next lookup is local
+    expect(await cache.lookupWithTier(locator)).toEqual({ value: "value", tier: "local" });
+  });
+
   it("loadOrCompute serves from cache on a hit and only calls compute() on a miss", async () => {
     const remote = new InMemoryRemoteStore();
     const cache = new TwoTierCache({ namespace: "test", remote });

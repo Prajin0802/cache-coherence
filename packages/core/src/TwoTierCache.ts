@@ -71,11 +71,16 @@ export class TwoTierCache {
   }
 
   async lookup(locator: CacheLocator): Promise<string | null> {
+    return (await this.lookupWithTier(locator)).value;
+  }
+
+  /** Like lookup(), but also reports which tier served the value — the local in-process LRU, the shared remote store, or neither. Exists for observability call sites (e.g. the demo app's X-Cache-Tier header) that want to show a miss reaching all the way to the origin as distinct from a cache hit. */
+  async lookupWithTier(locator: CacheLocator): Promise<{ value: string | null; tier: "local" | "remote" | "miss" }> {
     const key = this.keyFor(locator);
     const local = this.local.get(key);
     if (local !== undefined) {
       this.metrics.recordLookup("local-hit", locator.scope);
-      return local;
+      return { value: local, tier: "local" };
     }
     this.metrics.recordLookup("local-miss", locator.scope);
 
@@ -86,11 +91,11 @@ export class TwoTierCache {
       // a value already agreed to be current, so caching it locally carries
       // no extra staleness risk beyond what the local TTL already accepts
       if (remote !== null) this.local.set(key, remote);
-      return remote;
+      return { value: remote, tier: remote !== null ? "remote" : "miss" };
     } catch (err) {
       this.metrics.recordFault("read", locator.scope);
       this.logger.error("remote read failed", { key, err });
-      return null;
+      return { value: null, tier: "miss" };
     }
   }
 

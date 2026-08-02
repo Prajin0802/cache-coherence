@@ -1,0 +1,83 @@
+services:
+  mongo:
+    image: mongo:7
+    command: ["--replSet", "rs0", "--bind_ip_all"]
+    ports:
+      - "27017:27017"
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.runCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Runs once: initiates the single-node replica set change streams require,
+  # then exits. `rs.status()` throwing means "not initiated yet".
+  mongo-init:
+    image: mongo:7
+    depends_on:
+      mongo:
+        condition: service_healthy
+    restart: "no"
+    entrypoint:
+      - mongosh
+      - --host
+      - mongo
+      - --eval
+      - >
+        try { rs.status() } catch (e) {
+          rs.initiate({ _id: "rs0", members: [{ _id: 0, host: "mongo:27017" }] })
+        }
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+  # Two identical instances, sharing the same Mongo + Redis, so the demo can
+  # show cross-instance staleness (broadcast off) and cross-instance
+  # coherence (broadcast on, via the watcher) — see scripts/run-demo-scenario.sh.
+  app1: &app
+    image: node:20-alpine
+    working_dir: /workspace
+    volumes:
+      - ../..:/workspace
+    command: sh -c "npm install && npm run build -w packages/core && npm run dev -w examples/demo-app"
+    environment:
+      PORT: 3001
+      MONGO_URI: mongodb://mongo:27017/inventory-demo?replicaSet=rs0
+      REDIS_URL: redis://redis:6379
+    ports:
+      - "3001:3001"
+    depends_on:
+      mongo-init:
+        condition: service_completed_successfully
+      redis:
+        condition: service_started
+
+  app2:
+    <<: *app
+    environment:
+      PORT: 3002
+      MONGO_URI: mongodb://mongo:27017/inventory-demo?replicaSet=rs0
+      REDIS_URL: redis://redis:6379
+    ports:
+      - "3002:3002"
+
+  # Deliberately not started by `docker compose up` — run-demo-scenario.sh
+  # starts it mid-scenario (`docker compose up -d watcher`) so the
+  # before/after contrast is visible: stale reads with it stopped, coherent
+  # reads once it's running.
+  watcher:
+    build:
+      context: ../..
+      dockerfile: packages/watcher/Dockerfile
+    volumes:
+      - ./watcher-config.json:/config/watcher.json:ro
+    ports:
+      - "3100:3100"
+    depends_on:
+      mongo-init:
+        condition: service_completed_successfully
+      redis:
+        condition: service_started
+    profiles: ["watcher"]

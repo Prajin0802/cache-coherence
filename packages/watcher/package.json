@@ -22,21 +22,13 @@
   },
   "dependencies": {
     "cache-coherence": "^0.1.0",
-    "express": "^4.18.2"
-  },
-  "peerDependencies": {
-    "mongodb": ">=5.0.0",
-    "ioredis": ">=5.0.0",
-    "prom-client": ">=14.0.0"
-  },
-  "peerDependenciesMeta": {
-    "prom-client": { "optional": true }
-  },
-  "devDependencies": {
+    "express": "^4.18.2",
     "mongodb": "^6.8.0",
     "ioredis": "^5.4.1",
+    "prom-client": "^15.1.3"
+  },
+  "devDependencies": {
     "ioredis-mock": "^8.9.0",
-    "prom-client": "^15.1.3",
     "mongodb-memory-server": "^9.4.1",
     "mongodb-memory-server-core": "^9.5.0",
     "typescript": "^5.5.4",
