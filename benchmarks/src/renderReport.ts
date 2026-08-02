@@ -1,8 +1,6 @@
-/**
- * Reads every results/*.json produced by the bench scripts and renders them
- * into a single BENCHMARKS.md at the repo root - the artifact meant to be
- * read on its own, without re-running anything.
- */
+// Reads every results/*.json the bench scripts produced and renders them
+// into one BENCHMARKS.md at the repo root - meant to be read standalone,
+// nobody should have to re-run anything just to see the numbers.
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -158,7 +156,7 @@ function renderTimeToConsistency(result: TimeToConsistencyResult | undefined): s
   return lines.join("\n");
 }
 
-/** Hand-rolled horizontal bar chart, no chart library / native deps required. */
+/** Hand-rolled SVG bar chart - skips pulling in a chart library or a native canvas dependency for one image. */
 function renderLatencyChartSvg(result: LatencyResult | undefined): string | undefined {
   if (!result) return undefined;
   const bars: Array<{ label: string; valueMs: number; color: string }> = [

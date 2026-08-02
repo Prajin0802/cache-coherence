@@ -1,4 +1,4 @@
-/** The subset of a MongoDB Collection this store needs — a real `mongodb` driver Collection satisfies this structurally, no adapter required. */
+/** Narrow slice of a MongoDB Collection - a real driver Collection just works here, no adapter needed. */
 export interface ResumeTokenCollectionLike {
   findOne(filter: { _id: string }): Promise<{ _id: string; token: unknown } | null>;
   updateOne(
@@ -10,11 +10,11 @@ export interface ResumeTokenCollectionLike {
 }
 
 export interface MongoResumeTokenStoreOptions {
-  /** Persist after this many save() calls since the last persist. Defaults to 25. */
+  /** Persist after this many save() calls. Default 25. */
   eventThreshold?: number;
-  /** Persist after this many milliseconds since the last persist, regardless of event count. Defaults to 2000. */
+  /** ...or after this many ms, whichever comes first. Default 2000. */
   intervalMs?: number;
-  /** Injectable clock for tests. Defaults to Date.now. */
+  /** Fake clock for tests. Default Date.now. */
   now?: () => number;
 }
 
@@ -24,15 +24,11 @@ interface ThrottleState {
   lastPersistAt: number;
 }
 
-/**
- * Persists change-stream resume tokens to a small Mongo collection so a
- * restarted watcher resumes from where it left off instead of from "now"
- * (the reference implementation has no such persistence at all). Saves are
- * throttled — every event triggering a Mongo write would make the resume
- * token store itself a bottleneck — so a crash can still lose a small,
- * bounded window of already-processed-but-unpersisted progress; TTL on the
- * cache entries themselves is the backstop for that gap.
- */
+// Persists resume tokens so a restarted watcher picks up where it left off
+// instead of from "now". Saves are throttled - writing to Mongo on every
+// single event would turn this into the bottleneck - which means a crash
+// can lose a small window of processed-but-unpersisted progress. Cache TTL
+// is what bounds that gap from becoming a real problem.
 export class MongoResumeTokenStore {
   private readonly eventThreshold: number;
   private readonly intervalMs: number;
@@ -73,7 +69,7 @@ export class MongoResumeTokenStore {
     }
   }
 
-  /** Forces any pending, not-yet-throttle-persisted token to disk — call on graceful shutdown. */
+  /** Push whatever's pending to disk right now — call this on shutdown. */
   async flush(): Promise<void> {
     for (const [collectionName, state] of this.throttle) {
       await this.persist(collectionName, state.pendingToken);
@@ -82,7 +78,7 @@ export class MongoResumeTokenStore {
     }
   }
 
-  /** Drops the persisted token and in-memory throttle state — call when the oplog has rolled past it (ChangeStreamHistoryLost) so the next watch starts clean from "now". */
+  /** Drops the token entirely (persisted + in-memory) — for when the oplog's rolled past it and the next watch just has to start clean from "now". */
   async clear(collectionName: string): Promise<void> {
     await this.collection.deleteOne({ _id: collectionName });
     this.throttle.delete(collectionName);

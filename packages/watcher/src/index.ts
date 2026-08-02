@@ -17,15 +17,12 @@ import { silentLogger, type CollectionConfig, type WatcherConfig } from "./types
 const REGISTRY_COLLECTION = "__cache_coherence_registry__";
 const RESUME_TOKEN_COLLECTION = "__cache_coherence_resume_tokens__";
 
-/**
- * Adapts the mongodb driver's real Collection to the narrow, framework-free
- * WatchableCollection shape changeStreamConsumer.ts tests against. When
- * opening fresh (no persisted resume token), captures a server timestamp
- * via a `ping` *before* calling `.watch()` and passes it as
- * `startAtOperationTime` — the stream will then replay from that exact
- * point once its cursor actually establishes, so the inherent latency of
- * that establishment can never cause a write to be silently missed.
- */
+// Bridges the real driver's Collection down to the narrow shape
+// changeStreamConsumer.ts is written and tested against. The ping-before-
+// watch dance: grab a server timestamp first, pass it as
+// startAtOperationTime, so the stream backfills from that exact instant
+// once the cursor opens — no gap for a write to sneak through unseen while
+// the aggregate call is still in flight.
 function toWatchable(db: Db, collection: Collection): WatchableCollection {
   return {
     async watch(pipeline, options) {
@@ -49,14 +46,12 @@ export interface StartWatcherOptions {
   httpPort?: number;
 }
 
-/**
- * Starts the standalone watcher: discovers which collections to watch (see
- * discovery.ts), opens a change-stream consumer per collection, and serves
- * /health + /metrics. Every consumer's TwoTierCache is built from the same
- * Redis deployment and namespace an app process would use, so the key each
- * one computes for a given document lines up exactly — that's what lets an
- * out-of-band write get evicted from an app instance's cache at all.
- */
+// Starts the standalone watcher. Figures out which collections to watch
+// (discovery.ts), opens one change-stream consumer per collection, serves
+// /health and /metrics. Each consumer's TwoTierCache points at the same
+// Redis and namespace an app process would use — same key math, same
+// key string, which is the whole trick that lets this evict something an
+// app instance cached.
 export async function startWatcher(config: WatcherConfig, options: StartWatcherOptions = {}): Promise<WatcherHandle> {
   const logger = config.logger ?? silentLogger;
   const broadcast = config.broadcast ?? true;
@@ -109,11 +104,9 @@ export async function startWatcher(config: WatcherConfig, options: StartWatcherO
     logger.debug(`watching collection "${collection.name}"`, { namespace: collection.namespace ?? config.defaultNamespace });
   }
 
-  // Resolved and awaited up front so startWatcher() doesn't return until every
-  // initially-known collection's change stream is actually open — otherwise a
-  // caller that writes immediately after startWatcher() resolves could write
-  // before the cursor exists and have the event missed entirely, since a
-  // fresh stream with no resume token starts consuming from "now".
+  // await these up front — startWatcher() shouldn't resolve until the
+  // streams are actually open, or a caller that writes right after could
+  // beat the cursor into existence and just lose the event
   const initialCollections = await resolveCollections(config, registryCollection);
   await Promise.all(initialCollections.map(ensureConsumer));
 

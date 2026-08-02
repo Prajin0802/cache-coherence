@@ -1,6 +1,6 @@
 import type { Broadcaster } from "../types.js";
 
-/** The subset of ioredis's client surface this broadcaster needs. */
+/** Just the slice of ioredis's client surface this actually needs. */
 export interface RedisSubscriberLike {
   subscribe(channel: string): Promise<unknown>;
   on(event: "message", listener: (channel: string, payload: string) => void): unknown;
@@ -11,19 +11,17 @@ export interface RedisPublisherLike {
 }
 
 export interface RedisBroadcasterOptions {
-  /** Must be a connection dedicated to subscribing — a subscribed ioredis connection can't issue ordinary commands. */
+  /** Dedicated subscribing connection - once subscribed, ioredis can't run ordinary commands on it. */
   subscriber: RedisSubscriberLike;
-  /** A separate, ordinary connection used only to publish. */
+  /** Plain connection, publish only. */
   publisher: RedisPublisherLike;
 }
 
-/**
- * The reference Broadcaster: Redis pub/sub across the two physical
- * connections Redis's client protocol requires (one connection can't both
- * subscribe and run other commands). One `message` listener is shared across
- * every `listen()` call and dispatches by channel, since ioredis fires that
- * event for all subscriptions on the connection, not just the newest one.
- */
+// Redis pub/sub, split across the two physical connections the protocol
+// forces on you (one connection can't subscribe and run other commands).
+// One "message" listener is shared across every listen() call and
+// dispatches by channel manually, because ioredis fires that event for
+// every subscription on the connection, not just the one you just added.
 export class RedisBroadcaster implements Broadcaster {
   private readonly subscriber: RedisSubscriberLike;
   private readonly publisher: RedisPublisherLike;

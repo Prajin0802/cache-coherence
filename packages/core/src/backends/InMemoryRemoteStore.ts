@@ -5,12 +5,10 @@ interface Entry {
   expiresAt: number | null;
 }
 
-/**
- * A same-process stand-in for the remote tier. Exists so the invalidation
- * logic in TwoTierCache can be unit tested at full speed with no Redis, and
- * so single-instance consumers who don't want an external dependency at all
- * have a working option (they just won't get cross-process coherence).
- */
+// Same-process stand-in for the remote tier - lets TwoTierCache's tests run
+// at full speed with no Redis, and gives single-instance consumers who
+// don't want an external dependency a working option (just no
+// cross-process coherence, obviously).
 export class InMemoryRemoteStore implements RemoteStore {
   private readonly entries = new Map<string, Entry>();
 
@@ -19,9 +17,7 @@ export class InMemoryRemoteStore implements RemoteStore {
   }
 
   async write(key: string, value: string, ttlSeconds: number, onlyIfAbsent: boolean): Promise<boolean> {
-    // Mirrors an atomic `SET NX` (a single Redis round trip): checked against
-    // the entry map directly, not via read(), so this never counts as a
-    // caller-visible read the way a real SET NX command wouldn't either.
+    // check the map directly, not via read() - a real SET NX doesn't count as a read either
     if (onlyIfAbsent && this.liveEntry(key) !== undefined) return false;
     const expiresAt = ttlSeconds > 0 ? Date.now() + ttlSeconds * 1000 : null;
     this.entries.set(key, { value, expiresAt });

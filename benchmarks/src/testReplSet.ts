@@ -23,15 +23,13 @@ function findFreePort(): Promise<number> {
   });
 }
 
-/**
- * A single-node Mongo replica set, spun up per benchmark run so latency and
- * time-to-consistency numbers reflect a real mongod (with change-stream
- * support) rather than a mock. Bypasses `MongoMemoryReplSet`'s own
- * orchestration: its primary-election detection hangs indefinitely against
- * the binary this environment downloads, so this drives mongod directly
- * instead (spawn, replSetInitiate, poll `hello`) — the same sequence used by
- * the watcher package's integration tests.
- */
+// Spins up a single-node Mongo replica set per benchmark run, so the numbers
+// reflect a real mongod (change streams and all) instead of a mock.
+// MongoMemoryReplSet's own orchestration hangs indefinitely here - its
+// primary-election check never resolves against the binary this env
+// downloads - so this drives mongod by hand instead: spawn it, replSetInitiate,
+// poll hello until isWritablePrimary. Same approach the watcher package's
+// own integration tests use.
 export async function startTestReplSet(): Promise<TestReplSet> {
   const binaryPath = await MongoBinary.getPath({});
   const dbPath = await mkdtemp(join(tmpdir(), "cc-bench-mongo-"));

@@ -1,36 +1,34 @@
-/**
- * A cache-coherence library for Mongoose that treats invalidation as a
- * structural guarantee rather than a call-site discipline problem.
- */
+// Structural cache invalidation for Mongoose - hooks handle it automatically
+// instead of relying on every call site remembering to invalidate.
 
-/** Addresses one cached value: a data domain (`scope`) plus an instance (`id`). */
+/** One cached value = a domain (`scope`) + an instance within it (`id`). */
 export interface CacheLocator {
   scope: string;
   id: string;
 }
 
 export interface StoreOptions {
-  /** Seconds to live. 0 or negative means "don't cache this value at all". Omit for the cache's default. */
+  /** 0 or negative skips caching entirely. Omit to use the cache's default. */
   ttlSeconds?: number;
-  /** Populate the local (in-process) tier as well as the remote tier. */
+  /** Also populate the local in-process tier, not just remote. */
   warmLocalTier?: boolean;
-  /** Only write if absent (SET NX semantics). Defaults to true. */
+  /** SET NX semantics - only write if nothing's there yet. Default true. */
   onlyIfAbsent?: boolean;
 }
 
 export interface EvictOptions {
-  /** Publish the eviction to other process instances so they drop their local copy too. Defaults to false. */
+  /** Tell other process instances to drop their local copy too. Default false. */
   announce?: boolean;
 }
 
-/** The remote (shared, cross-process) half of the two-tier cache. Redis is the reference implementation; anything satisfying this shape works. */
+/** The shared, cross-process half of the cache. Redis is the reference; anything with this shape works. */
 export interface RemoteStore {
   read(key: string): Promise<string | null>;
   write(key: string, value: string, ttlSeconds: number, onlyIfAbsent: boolean): Promise<boolean>;
   remove(key: string): Promise<void>;
 }
 
-/** Cross-process fan-out for local-tier eviction. Requires two physical connections when backed by Redis, because a subscribing connection cannot issue ordinary commands. */
+/** Fans local-tier evictions out cross-process. On Redis this needs two physical connections - a subscribed one can't run ordinary commands. */
 export interface Broadcaster {
   listen(channel: string, onMessage: (payload: string) => void): Promise<void>;
   announce(channel: string, payload: string): Promise<void>;
@@ -48,7 +46,7 @@ export const silentLogger: Logger = {
   error() {},
 };
 
-/** Recorder interface so the core library never hard-requires prom-client. */
+/** Decouples this library from prom-client - only pay for it if you actually use the metrics entry point. */
 export interface MetricsRecorder {
   recordLookup(outcome: "local-hit" | "local-miss" | "remote-hit" | "remote-miss", scope: string): void;
   recordWrite(scope: string): void;

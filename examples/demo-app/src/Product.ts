@@ -18,9 +18,9 @@ const ProductSchema = new Schema<Product>(
   },
   {
     collection: "products",
-    // Mongoose applies this to findOneAndUpdate/updateOne/updateMany too
-    // (via $currentDate), not just save() — matters here because those are
-    // exactly the ops most likely to be issued as raw, non-Mongoose writes.
+    // this also applies to updateOne/findOneAndUpdate via $currentDate, not
+    // just save() - worth noting since those are the ops most likely to
+    // show up as raw, non-Mongoose writes in the demo
     timestamps: { createdAt: false, updatedAt: "updated_at" },
   }
 );

@@ -7,16 +7,13 @@ import { silentLogger } from "./types.js";
 
 const ATTACHED = Symbol.for("cache-coherence/attached");
 
-/**
- * Every Mongoose call that can change or remove an existing document.
- * `save` is document middleware; everything else is query middleware — the
- * hook body below has to handle both `this` shapes. `updateMany`/`deleteMany`
- * are included even though a single event carries no usable `_id`: the
- * in-process hook can't invalidate anything for those on its own, but
- * including them lets `onUnresolvedId` report the gap accurately instead of
- * silently having zero visibility into it. The change-stream watcher is what
- * actually closes this gap — see packages/watcher.
- */
+// Every Mongoose call that can mutate or remove an existing document.
+// `save` is document middleware, the rest is query middleware, so the hook
+// body has to handle both `this` shapes below. updateMany/deleteMany stay
+// in the list even though the hook can't get a usable _id out of them —
+// keeping them means onUnresolvedId at least fires so the gap is visible,
+// rather than this being silently blind to bulk ops. packages/watcher is
+// what actually closes that gap.
 const MUTATING_OPS = [
   "save",
   "update",
@@ -38,22 +35,20 @@ export interface UnresolvedIdInfo {
 
 export interface AttachCacheCoherenceOptions<TDoc = unknown> {
   cache: TwoTierCache;
-  /** Set to false to register the schema (for the collection registry / watcher discovery) without wiring hooks. */
+  /** false = register with the collection registry but skip wiring hooks. */
   autoInvalidate?: boolean;
-  /** Publish evictions so other process instances drop their local copy too. */
+  /** Tell other process instances to drop their local copy too. */
   announceOnInvalidate?: boolean;
-  /** Override the default id-keyed locator, e.g. to also evict a derived/query-shaped cache entry. */
+  /** Override the default id-keyed locator - e.g. to also evict a derived cache entry. */
   buildLocator?: (doc: Partial<TDoc> & { _id: unknown }) => CacheLocator;
-  /** Called whenever a mutating op can't be resolved to a document id — the in-process hook's coverage gap. */
+  /** Fires when a mutating op couldn't be resolved to a document id. */
   onUnresolvedId?: (info: UnresolvedIdInfo) => void;
   logger?: Logger;
 }
 
-/**
- * Wires a Mongoose schema so that every mutating write automatically evicts
- * the corresponding cache entry — invalidation becomes a property of the
- * schema, not something every call site has to remember to do.
- */
+// Wires up a Mongoose schema so every mutating write evicts its own cache
+// entry automatically. The point is that this becomes a property of the
+// schema instead of something every call site has to remember to do.
 export function attachCacheCoherence<TDoc = unknown>(
   schema: Schema<TDoc>,
   options: AttachCacheCoherenceOptions<TDoc>

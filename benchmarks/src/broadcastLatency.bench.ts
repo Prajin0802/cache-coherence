@@ -1,13 +1,8 @@
-/**
- * Quantifies the value of the pub/sub broadcast layer: after one instance
- * evicts a key, how long does a second instance keep serving its own
- * stale local-tier copy before it notices? With broadcast on, the answer
- * should be one Redis pub/sub round trip. With broadcast off, the local
- * copy is only ever cleared by TTL expiry - the whole gap this layer exists
- * to close.
- *
- * Requires a Redis instance reachable at REDIS_URL (default localhost:6379).
- */
+// Does the pub/sub broadcast layer earn its keep? After instance A evicts a
+// key, how long does instance B keep handing out its own stale local copy
+// before noticing? Broadcast on should be roughly one pub/sub round trip.
+// Off, only TTL clears it - which is the exact gap broadcast exists for.
+// Needs Redis at REDIS_URL (default localhost:6379).
 import { Redis } from "ioredis";
 import { RedisBroadcaster, RedisRemoteStore, TwoTierCache } from "cache-coherence";
 import { summarize, type LatencyStats } from "./stats.js";
@@ -61,7 +56,7 @@ async function main(): Promise<void> {
         `noBroadcastTimeout=${NO_BROADCAST_TIMEOUT_MS}ms`,
     );
 
-    // --- broadcast on: writer evicts+announces, reader should converge fast ---
+    // broadcast on: A evicts + announces, B should catch up fast
     const cacheAOn = makeCache(subscriberA, true);
     const cacheBOn = makeCache(subscriberB, true);
     await Promise.all([cacheAOn.whenReady(), cacheBOn.whenReady()]);
@@ -79,7 +74,7 @@ async function main(): Promise<void> {
       else broadcastSamples.push(elapsed);
     }
 
-    // --- broadcast off: writer evicts locally/remotely but never announces ---
+    // broadcast off: A still evicts locally + remotely, just never announces
     const cacheAOff = makeCache(subscriberA, false);
     const cacheBOff = makeCache(subscriberB, false);
 

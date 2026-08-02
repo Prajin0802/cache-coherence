@@ -1,10 +1,6 @@
-/**
- * Quantifies cache-coherence's second headline claim: how much read latency
- * a cache hit saves versus going to the origin (MongoDB) on every read.
- *
- * Spins an ephemeral single-node Mongo replica set and requires a Redis
- * instance reachable at REDIS_URL (default localhost:6379).
- */
+// Second headline number: how much latency does a cache hit actually save
+// vs hitting Mongo every time? Spins up its own replica set below; needs
+// Redis running at REDIS_URL (default localhost:6379).
 import { Redis } from "ioredis";
 import { MongoClient } from "mongodb";
 import { RedisRemoteStore, TwoTierCache } from "cache-coherence";
@@ -55,7 +51,7 @@ async function main(): Promise<void> {
       `latency: keyspace=${KEYSPACE} theta=${THETA} warmup=${WARMUP_REQUESTS} measured=${MEASURED_REQUESTS}`,
     );
 
-    // --- uncached baseline: every read goes straight to Mongo ---
+    // uncached baseline - every read hits Mongo directly
     const uncachedGen = new ZipfianGenerator({ n: KEYSPACE, theta: THETA, seed: 1 });
     const uncachedSamples: number[] = [];
     for (let i = 0; i < MEASURED_REQUESTS; i++) {
@@ -63,7 +59,7 @@ async function main(): Promise<void> {
       uncachedSamples.push(ms);
     }
 
-    // --- cached, warm: fills the cache first so measured reads land as local hits ---
+    // warm the cache first so the measured pass actually lands as local hits
     const warmupGen = new ZipfianGenerator({ n: KEYSPACE, theta: THETA, seed: 2 });
     for (let i = 0; i < WARMUP_REQUESTS; i++) {
       const id = warmupGen.next();
@@ -83,11 +79,10 @@ async function main(): Promise<void> {
       cachedSamples.push(ms);
     }
 
-    // --- cached, remote-tier only: each iteration evicts (clearing both
-    // tiers, including any local promotion from the previous iteration's
-    // lookup) then restocks the remote tier only, so the measured lookup is
-    // always a local-miss + remote-hit — isolating the Redis round trip's
-    // cost from the origin's ---
+    // remote-tier-only pass. Evict first (clears both tiers, including
+    // whatever the previous iteration's lookup promoted into local), then
+    // restock just the remote side, so the measured lookup is always a
+    // local-miss followed by a remote-hit - just the Redis round trip.
     const remoteGen = new ZipfianGenerator({ n: KEYSPACE, theta: THETA, seed: 4 });
     const remoteTierSamples: number[] = [];
     for (let i = 0; i < MEASURED_REQUESTS; i++) {

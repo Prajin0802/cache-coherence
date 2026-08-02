@@ -7,14 +7,14 @@ export interface RegisteredCollection {
   autoInvalidateEnabled: boolean;
 }
 
-/**
- * Process-wide record of which collections this process has wired up for
- * cache coherence. Populated lazily by the plugin the first time a hook
- * actually fires (collection names aren't knowable at schema-attach time —
- * see plugin.ts). The change-stream watcher (packages/watcher) reads an
- * equivalent record persisted to Mongo, built from the same registration
- * calls; this in-memory copy exists for same-process introspection and tests.
- */
+// Process-wide record of which collections got wired up for cache
+// coherence in this process. Filled in lazily the first time a hook
+// actually fires, since a collection name isn't knowable at schema-attach
+// time (see plugin.ts). Same-process introspection/tests only - this is
+// NOT what the watcher's Mongo-registry discovery reads (see
+// packages/watcher/src/discovery.ts and the README's Known Limitations:
+// nothing here currently persists to Mongo, so that discovery path only
+// works if something else populates the registry collection).
 const collections = new Map<string, RegisteredCollection>();
 
 export function registerCollection(entry: RegisteredCollection): void {
@@ -29,7 +29,7 @@ export function registeredCollections(): RegisteredCollection[] {
   return [...collections.values()];
 }
 
-/** Test-only escape hatch — production code never needs to clear this. */
+/** Test-only. Nothing in production needs to clear this. */
 export function _resetRegistryForTests(): void {
   collections.clear();
 }

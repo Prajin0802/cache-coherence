@@ -7,12 +7,10 @@ function locatorFor(id: string): CacheLocator {
   return { scope: "products", id };
 }
 
-// Express 4 does not forward a rejected promise (or a synchronous throw
-// inside an async handler) to error-handling middleware on its own - it
-// becomes an uncaught exception that crashes the process. Every handler
-// below is async and can throw (most obviously: an :id that isn't a valid
-// ObjectId, which Mongoose rejects with a CastError), so each is wrapped
-// to funnel that into next(err) instead.
+// Express 4 doesn't catch a rejected promise from an async handler on its
+// own - that just becomes an uncaught exception and takes the process
+// down. Learned this the hard way (a bad :id crashed the whole server).
+// Wrapping every handler below funnels errors into next(err) instead.
 type AsyncHandler = (req: Request, res: Response, next: NextFunction) => Promise<void>;
 function asyncHandler(handler: AsyncHandler) {
   return (req: Request, res: Response, next: NextFunction) => {
@@ -37,10 +35,8 @@ export function createServer(): Express {
   }));
 
   app.get("/products/:id", asyncHandler(async (req, res) => {
-    // req.params.id is always present when this route matched - the ":id"
-    // segment is required by the route pattern itself - but the wrapping
-    // asyncHandler's generic Request type loses Express's own route-string
-    // param inference, so noUncheckedIndexedAccess sees `string | undefined`.
+    // safe to assert - the route requires :id to match at all, TS just
+    // can't see that through asyncHandler's generic Request type
     const locator = locatorFor(req.params.id!);
     const { value, tier } = await cache.lookupWithTier(locator);
     if (value !== null) {
@@ -62,8 +58,8 @@ export function createServer(): Express {
   }));
 
   app.put("/products/:id", asyncHandler(async (req, res) => {
-    // findByIdAndUpdate is query middleware — the plugin's post hook fires
-    // here and evicts+announces the corresponding cache entry automatically.
+    // no manual cache.evict() call here - findByIdAndUpdate is query
+    // middleware, so the plugin's own post hook already handles it
     const product = await ProductModel.findByIdAndUpdate(req.params.id, req.body, { new: true }).lean();
     if (!product) {
       res.status(404).json({ error: "not found" });
@@ -82,10 +78,8 @@ export function createServer(): Express {
     res.status(204).end();
   }));
 
-  // Centralized so every route above can just throw/reject instead of each
-  // having to know how to render an error. A bad :id (not a valid ObjectId)
-  // is by far the most likely trigger - Mongoose surfaces that as a
-  // CastError, which isn't a server bug, so it gets 400 instead of 500.
+  // one place to render errors instead of every route doing it. CastError
+  // (bad :id) is the likely one in practice - that's the client's fault, 400
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     const error = err as { name?: string; message?: string };
     if (error?.name === "CastError" || error?.name === "ValidationError") {

@@ -7,12 +7,12 @@ export interface HealthStatus {
 }
 
 export interface CreateHttpServerOptions {
-  /** Called on every request — reflects live state, not a snapshot taken at server start. */
+  /** Called fresh on every request - live state, not a snapshot from when the server started. */
   getHealth: () => HealthStatus;
   registry: Registry;
 }
 
-/** The watcher's operability surface: /health for orchestrators (readiness/liveness probes), /metrics for Prometheus scraping. */
+/** /health for orchestrator probes, /metrics for Prometheus - the watcher's whole operability surface. */
 export function createHttpServer(options: CreateHttpServerOptions): Express {
   const app = express();
 

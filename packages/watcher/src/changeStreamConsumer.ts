@@ -11,19 +11,18 @@ export interface ChangeStreamLike {
 }
 
 export interface ChangeStreamEvent {
-  /** The change stream's own resume token — persisted verbatim, opaque to this library. */
+  /** Opaque resume token, persisted verbatim. We never look inside it. */
   _id: unknown;
   operationType: string;
   documentKey?: { _id?: unknown };
 }
 
 /**
- * The subset of a MongoDB Collection this needs. `watch()` is async so a
- * real implementation can capture a server timestamp (via `startAtOperationTime`)
- * before the underlying `aggregate` round-trip completes — the initial
- * cursor establishment isn't instant, and a fresh stream with no resume
- * token otherwise starts consuming from whatever moment that round-trip
- * happens to finish, silently missing any write issued in between.
+ * Subset of a MongoDB Collection we actually touch. `watch()` is async on
+ * purpose — a real implementation grabs a server timestamp via
+ * `startAtOperationTime` before the `aggregate` call finishes, so a fresh
+ * stream doesn't have a gap between "we decided to watch" and "the cursor
+ * actually exists" where a write could slip through unseen.
  */
 export interface WatchableCollection {
   watch(pipeline: unknown[], options: Record<string, unknown>): Promise<ChangeStreamLike>;
@@ -41,10 +40,10 @@ export interface BackoffOptions {
 }
 
 /**
- * Exponential backoff with full jitter: the delay before reconnect attempt
- * N is a random fraction of `min(capMs, baseMs * 2^attempt)`. Full jitter
- * (not just +/- a fixed percentage) avoids every watcher instance in a
- * fleet retrying in lockstep after a shared outage.
+ * Full-jitter exponential backoff. Delay for attempt N is a random
+ * fraction of min(capMs, baseMs * 2^attempt) — full jitter rather than a
+ * fixed +/- percentage, so a fleet of watchers doesn't all retry on the
+ * same beat after a shared outage.
  */
 export function computeBackoffDelayMs(attempt: number, options: BackoffOptions = {}): number {
   const baseMs = options.baseMs ?? 500;
@@ -54,14 +53,9 @@ export function computeBackoffDelayMs(attempt: number, options: BackoffOptions =
   return Math.round(ceiling * randomFn());
 }
 
-/**
- * True for the one class of change-stream error persistence can't help
- * with: the oplog has rolled past the resume token entirely. Every other
- * error (network blip, primary stepdown, ...) is worth retrying with the
- * same token; this one means the token itself is dead and the only
- * correct move is to drop it and resume from "now" — a bounded staleness
- * window, with cache TTL as the backstop.
- */
+// Only case where retrying with the same token is pointless: the oplog
+// already rolled past it. Everything else (network blip, stepdown, ...)
+// just needs another attempt.
 export function isNonResumableError(err: unknown): boolean {
   const e = err as { code?: number; codeName?: string; errorLabels?: string[] } | null | undefined;
   if (!e) return false;
@@ -76,12 +70,12 @@ export interface StartChangeStreamConsumerOptions {
   watchable: WatchableCollection;
   cache: TwoTierCache;
   resumeTokenStore: MongoResumeTokenStore;
-  /** Publish evictions so app-instance local tiers evict too. Defaults to true. */
+  /** Publish evictions so app-instance local tiers evict too. Default true. */
   broadcast?: boolean;
   logger?: Logger;
-  /** Fires whenever the oplog has rolled past the persisted resume token and it had to be dropped — the resume_token_invalid_total signal. */
+  /** Called when a persisted resume token got dropped (oplog rolled past it) — feeds resume_token_invalid_total. */
   onResumeTokenInvalid?: () => void;
-  /** Injectable for tests; default global setTimeout/clearTimeout. */
+  /** Swap in fake timers for tests. Defaults to the real setTimeout/clearTimeout. */
   setTimeoutFn?: (callback: () => void, ms: number) => unknown;
   clearTimeoutFn?: (handle: unknown) => void;
   randomFn?: () => number;
@@ -91,14 +85,11 @@ export interface ChangeStreamConsumerHandle {
   close(): Promise<void>;
 }
 
-/**
- * Watches one collection for the lifetime of the process, invalidating the
- * corresponding cache entry for every changed document — including ones
- * whose write never went through the app's own Mongoose model, and bulk
- * `updateMany`/`deleteMany` writes the in-process hook can't resolve to an
- * id at all (a change-stream event fires once per affected document
- * regardless of how the write was issued).
- */
+// Watches one collection for as long as the process lives, evicting the
+// cache entry for every document that changes. Doesn't care how the write
+// happened — raw driver, another service, a bulk updateMany the in-process
+// hook couldn't resolve an id for. A change-stream event carries a real
+// _id per affected document regardless.
 export async function startChangeStreamConsumer(
   options: StartChangeStreamConsumerOptions
 ): Promise<ChangeStreamConsumerHandle> {
@@ -115,12 +106,11 @@ export async function startChangeStreamConsumer(
   let openPromise: Promise<void> | undefined;
   let attempt = 0;
   let lastToken: unknown = await resumeTokenStore.load(collectionName);
-  // handleChange() runs fire-and-forget off the stream's "change" listener
-  // (a listener can't be async), so a change event that's still mid-handling
-  // - most notably its resumeTokenStore.save() Mongo write - has to be
-  // tracked here and drained by close(). Otherwise close() can return (and
-  // the caller can go on to close the shared MongoClient) while that write
-  // is still in flight, turning it into an unhandled rejection.
+  // "change" listeners can't be async, so handleChange() runs fire-and-forget.
+  // Track each call here so close() can drain them — without this, close()
+  // returns while a handler's resumeTokenStore.save() write is still
+  // in-flight, and whoever called close() can go close the MongoClient
+  // right out from under it.
   const pendingHandlers = new Set<Promise<void>>();
 
   async function handleChange(change: ChangeStreamEvent): Promise<void> {
@@ -180,16 +170,10 @@ export async function startChangeStreamConsumer(
     async close(): Promise<void> {
       closed = true;
       if (pendingTimer !== undefined) clearTimeoutFn(pendingTimer);
-      // A reconnect's open() may still be in flight (e.g. its ping/aggregate
-      // round-trip) — wait for it to settle before closing the underlying
-      // connection out from under it, which would otherwise reject that
-      // in-flight operation as an unhandled rejection nobody is watching.
+      // a reconnect might still be mid-open (waiting on its ping/aggregate)
       if (openPromise) await openPromise.catch(() => {});
       if (currentStream) await currentStream.close();
-      // drain any change handler still mid-flight (in particular its
-      // resumeTokenStore.save() Mongo write) before the caller can close
-      // the shared MongoClient out from under it
-      await Promise.allSettled(pendingHandlers);
+      await Promise.allSettled(pendingHandlers); // see pendingHandlers comment above
     },
   };
 }

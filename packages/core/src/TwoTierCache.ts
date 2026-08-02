@@ -3,26 +3,23 @@ import type { Broadcaster, CacheLocator, EvictOptions, Logger, MetricsRecorder, 
 import { noopMetrics, silentLogger } from "./types.js";
 
 export interface TwoTierCacheOptions {
-  /** Isolates this cache's keys and broadcast channel from any other cache sharing the same remote store. */
+  /** Namespaces this cache's keys and broadcast channel away from anything else on the same remote store. */
   namespace: string;
   remote: RemoteStore;
-  /** Enables cross-process local-tier eviction. Omit for single-instance use. */
+  /** Omit for single-instance use; set this to get cross-process local-tier eviction. */
   broadcaster?: Broadcaster;
   metrics?: MetricsRecorder;
   logger?: Logger;
-  /** Applied when a store() call doesn't specify its own ttlSeconds. */
+  /** Used when a store() call doesn't pass its own ttlSeconds. */
   defaultTtlSeconds?: number;
   localCapacity?: number;
   localTtlSeconds?: number;
 }
 
-/**
- * A read-through cache with a hot in-process tier backed by a shared remote
- * tier. On its own it's an ordinary cache; what makes it a *coherence*
- * primitive is that `evict()` is the single choke point every invalidation
- * path in this library — the Mongoose hook and the change-stream watcher
- * alike — is required to go through.
- */
+// A read-through cache: hot local tier, shared remote tier behind it.
+// Nothing unusual about that part. What makes it a *coherence* primitive
+// specifically is that evict() is the one door every invalidation path in
+// this library has to walk through — the Mongoose hook, the watcher, both.
 export class TwoTierCache {
   private readonly local: LRUCache<string, string>;
   private readonly remote: RemoteStore;
@@ -57,7 +54,7 @@ export class TwoTierCache {
     }
   }
 
-  /** Resolves once the broadcast subscription is live. Await this before relying on cross-process eviction in a test or at startup. */
+  /** Resolves once the broadcast subscription is actually live — await it before relying on cross-process eviction. */
   async whenReady(): Promise<void> {
     await this.listening;
   }
@@ -74,7 +71,7 @@ export class TwoTierCache {
     return (await this.lookupWithTier(locator)).value;
   }
 
-  /** Like lookup(), but also reports which tier served the value — the local in-process LRU, the shared remote store, or neither. Exists for observability call sites (e.g. the demo app's X-Cache-Tier header) that want to show a miss reaching all the way to the origin as distinct from a cache hit. */
+  /** Same as lookup(), but tells you which tier answered — local, remote, or neither. The demo app's X-Cache-Tier header is built directly off this. */
   async lookupWithTier(locator: CacheLocator): Promise<{ value: string | null; tier: "local" | "remote" | "miss" }> {
     const key = this.keyFor(locator);
     const local = this.local.get(key);
@@ -87,9 +84,9 @@ export class TwoTierCache {
     try {
       const remote = await this.remote.read(key);
       this.metrics.recordLookup(remote !== null ? "remote-hit" : "remote-miss", locator.scope);
-      // promote remote hits into the local tier — a hit is, by definition,
-      // a value already agreed to be current, so caching it locally carries
-      // no extra staleness risk beyond what the local TTL already accepts
+      // a remote hit is by definition current, so promoting it into the
+      // local tier doesn't add any staleness risk beyond what local TTL
+      // already accepts
       if (remote !== null) this.local.set(key, remote);
       return { value: remote, tier: remote !== null ? "remote" : "miss" };
     } catch (err) {
@@ -116,8 +113,8 @@ export class TwoTierCache {
     }
 
     if (!wrote) {
-      // the remote write was skipped (NX collision) — don't let this process's
-      // local tier disagree with whatever value is actually authoritative remotely
+      // NX collision - someone else's value is authoritative now, so this
+      // process's local tier shouldn't disagree with it
       this.local.delete(key);
       return;
     }
@@ -142,7 +139,7 @@ export class TwoTierCache {
     }
   }
 
-  /** Convenience wrapper: serve from cache, falling back to `compute` on a full miss and caching the result. */
+  /** Serve from cache; on a full miss, run compute() and cache what it returns. */
   async loadOrCompute<T>(locator: CacheLocator, compute: () => Promise<T>, opts: StoreOptions = {}): Promise<T> {
     const cached = await this.lookup(locator);
     if (cached !== null) return JSON.parse(cached) as T;

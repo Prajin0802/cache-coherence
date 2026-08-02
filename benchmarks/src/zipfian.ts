@@ -1,10 +1,7 @@
-/**
- * Zipfian key-access generator for workload simulation.
- *
- * Real read traffic skews hot: a small key subset absorbs most reads.
- * Uniform-random key picks would understate hit rate, so benchmarks
- * draw from this distribution instead (theta controls skew; higher = hotter).
- */
+// Zipfian key-access generator. Real traffic isn't uniform - a small set
+// of keys eats most of the reads - and a uniform random pick would make
+// hit rate look worse than it actually is. theta controls the skew
+// (higher = hotter).
 export interface ZipfianOptions {
   /** Number of distinct keys (population size), numbered 0..n-1. */
   n: number;

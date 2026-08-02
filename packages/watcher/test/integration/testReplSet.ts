@@ -23,18 +23,15 @@ function findFreePort(): Promise<number> {
   });
 }
 
-/**
- * A single-node Mongo replica set for change-stream integration tests.
- *
- * Bypasses `MongoMemoryReplSet`'s own orchestration on purpose: in this
- * environment its primary-election detection (which watches mongod's log
- * output for a specific line) never resolves against the MongoDB 6.0.14
- * binary it downloads, hanging indefinitely with no timeout firing. Driving
- * mongod directly — spawn, `replSetInitiate`, poll `hello` for
- * `isWritablePrimary` — is the same sequence verified to work in under two
- * seconds by hand, so that's what this does instead. `MongoBinary` is still
- * reused for binary download/caching, which isn't the part that hangs.
- */
+// Single-node Mongo replica set for the change-stream integration tests.
+//
+// Not using MongoMemoryReplSet's own orchestration - its primary-election
+// detection watches mongod's log for a specific line, and against the
+// 6.0.14 binary it downloads here, that line just never shows up, so it
+// hangs forever with no timeout. Doing this by hand (spawn mongod,
+// replSetInitiate, poll hello for isWritablePrimary) took under two
+// seconds when tested manually, so that's the approach. Still reusing
+// MongoBinary for the download/cache step - that part works fine.
 export async function startTestReplSet(): Promise<TestReplSet> {
   const binaryPath = await MongoBinary.getPath({});
   const dbPath = await mkdtemp(join(tmpdir(), "cc-watcher-mongo-"));

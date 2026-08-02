@@ -18,18 +18,18 @@ export interface CollectionConfig {
 
 export interface WatcherConfig {
   mongoUri: string;
-  /** Which database to watch collections in. Omit only if `mongoUri` already names one in its path — otherwise the driver silently falls back to a database named "test", which is almost never what's intended. */
+  /** Skip this only if mongoUri already names a database - otherwise the driver quietly falls back to "test", which is rarely what anyone wants. */
   dbName?: string;
   redisUrl: string;
-  /** Used for any collection that doesn't specify its own `namespace` — must match the app process's TwoTierCache namespace for the computed cache key to line up. */
+  /** Must match the app's own TwoTierCache namespace, or the computed keys won't line up. Used for any collection that doesn't set its own namespace. */
   defaultNamespace: string;
-  /** Explicit collection list. Omit to discover via the self-describing Mongo registry collection instead — see discovery.ts. */
+  /** Explicit list. Omit it to fall back to Mongo-registry discovery - see discovery.ts. */
   collections?: CollectionConfig[];
-  /** Publish evictions so app-instance local tiers evict too, not just the remote tier. Defaults to true — unlike the in-process hook, the watcher has no reason to default this off. */
+  /** Default true. The watcher has no real reason to default this off the way the in-process hook does. */
   broadcast?: boolean;
-  /** How often to re-poll the Mongo registry collection when `collections` is omitted. Defaults to 30000. */
+  /** Re-poll interval for registry discovery, in ms. Default 30000. */
   discoveryPollIntervalMs?: number;
-  /** Port for the /health and /metrics HTTP server when run via the CLI. Defaults to 3100. */
+  /** /health + /metrics port when run via the CLI. Default 3100. */
   httpPort?: number;
   logger?: Logger;
 }

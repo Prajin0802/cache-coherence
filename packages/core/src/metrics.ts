@@ -1,12 +1,9 @@
 import { Counter, type Registry } from "prom-client";
 import type { MetricsRecorder } from "./types.js";
 
-/**
- * Every metric name this recorder registers. Exported so a test can assert
- * the set actually incremented is exactly this set — no metric defined here
- * ever ships un-exercised by a test (a dead counter, like the reference
- * implementation's, fails CI instead of quietly rotting).
- */
+// Every metric name below, exported so a test can assert each one actually
+// gets incremented somewhere. Point of this: a dead, never-fired counter
+// fails CI instead of just sitting there looking useful.
 export const METRIC_NAMES = [
   "cache_coherence_lookups_total",
   "cache_coherence_writes_total",
@@ -16,12 +13,9 @@ export const METRIC_NAMES = [
   "cache_coherence_unresolved_id_total",
 ] as const;
 
-/**
- * The default MetricsRecorder, backed by prom-client. Lives in its own
- * module (not re-exported from index.ts) so importing the library's main
- * entry point never requires prom-client to be installed — only consumers
- * who explicitly pull in "cache-coherence/metrics" pay for it.
- */
+// The default MetricsRecorder, prom-client-backed. Kept out of index.ts on
+// purpose - importing the main entry point shouldn't require prom-client
+// to even be installed. Only pulling in "cache-coherence/metrics" costs you.
 export function createPromMetricsRecorder(registry: Registry): MetricsRecorder {
   const lookups = new Counter({
     name: "cache_coherence_lookups_total",

@@ -1,6 +1,6 @@
 import type { RemoteStore } from "../types.js";
 
-/** The subset of ioredis's client surface this store needs — kept narrow so ioredis-mock and real ioredis both satisfy it. */
+/** Narrow on purpose - both ioredis-mock and the real client satisfy this without an adapter. */
 export interface RedisLike {
   get(key: string): Promise<string | null>;
   set(key: string, value: string, mode: "EX", seconds: number): Promise<"OK" | null>;
@@ -8,12 +8,10 @@ export interface RedisLike {
   del(key: string): Promise<number>;
 }
 
-/**
- * The reference RemoteStore: a single ioredis connection. NX-by-default
- * semantics map directly onto `SET key value EX ttl NX`, one atomic Redis
- * round trip — no separate existence check, unlike InMemoryRemoteStore's
- * necessarily two-step emulation of the same contract.
- */
+// The reference RemoteStore - one ioredis connection. NX-by-default maps
+// straight onto SET key value EX ttl NX, a single atomic round trip. No
+// separate existence check needed here, unlike InMemoryRemoteStore which
+// has to fake that atomicity in two steps.
 export class RedisRemoteStore implements RemoteStore {
   constructor(private readonly client: RedisLike) {}
 

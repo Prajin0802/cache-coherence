@@ -1,16 +1,11 @@
-/**
- * Quantifies the watcher's core claim: after a write that never touches the
- * app's own cache (a raw MongoClient write, not going through this app's
- * Model), how long until the cache stops serving the stale value?
- *
- * With the watcher off, nothing ever invalidates that entry - it only
- * clears on TTL expiry, well outside this benchmark's poll window. With the
- * watcher on, its change-stream consumer should evict it within about one
- * change-stream poll cycle.
- *
- * Spins an ephemeral single-node Mongo replica set and requires a Redis
- * instance reachable at REDIS_URL (default localhost:6379).
- */
+// The watcher's whole reason to exist, measured: a raw MongoClient write
+// that skips the app's Model entirely - how long before the cache stops
+// lying about it? Watcher off, only TTL clears it (way past this
+// benchmark's poll window). Watcher on, should be roughly one
+// change-stream poll cycle.
+//
+// Needs an ephemeral Mongo replica set (spun up below) and Redis at
+// REDIS_URL (default localhost:6379).
 import { Redis } from "ioredis";
 import { MongoClient, type Collection } from "mongodb";
 import { RedisBroadcaster, RedisRemoteStore, TwoTierCache } from "cache-coherence";
@@ -68,9 +63,7 @@ async function runScenario(
     await rawCollection.insertOne({ _id: docId, stock: 1 });
     await cache.store(locator, staleValue, { onlyIfAbsent: false, warmLocalTier: true });
 
-    // out-of-band write: a raw MongoClient update, not going through this
-    // app's cache at all - the exact scenario an in-process hook can't catch
-    await rawCollection.updateOne({ _id: docId }, { $set: { stock: 2 } });
+    await rawCollection.updateOne({ _id: docId }, { $set: { stock: 2 } }); // bypasses the app entirely
 
     const elapsed = await pollUntilInvalidated(cache, locator, staleValue, timeoutMs);
     if (elapsed === null) timeouts++;
@@ -99,13 +92,10 @@ async function main(): Promise<void> {
     const cache = new TwoTierCache({
       namespace: NAMESPACE,
       remote: new RedisRemoteStore(redisClient),
-      // the watcher only evicts its own (remote) copy of a key directly - an
-      // app instance's own in-process local tier only ever hears about that
-      // via this pub/sub broadcast, exactly as it would cross-process
+      // without this the local tier never hears about the watcher's
+      // eviction at all - it only clears Redis's copy directly
       broadcaster: new RedisBroadcaster({ subscriber: subscriberClient, publisher: redisClient }),
-      // long TTL so the "watcher off" scenario genuinely never converges
-      // within this benchmark's poll window - only the watcher does
-      defaultTtlSeconds: 300,
+      defaultTtlSeconds: 300, // kept long so "watcher off" can't accidentally converge via TTL mid-run
       localTtlSeconds: 300,
     });
     await cache.whenReady();

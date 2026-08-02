@@ -1,12 +1,8 @@
-/**
- * Mongoose runs post hooks under two different `this` shapes depending on
- * whether the triggering call was document middleware (`save`) or query
- * middleware (`updateOne`, `findOneAndUpdate`, ...). A single hook body has
- * to reconcile both, and query middleware for a filter-based write may not
- * even receive a document back — only a write-result object. This function
- * isolates that reconciliation so it can be unit tested without booting
- * Mongoose at all.
- */
+// Mongoose gives post hooks two different `this` shapes: document middleware
+// (save) vs query middleware (updateOne, findOneAndUpdate, ...), and a
+// filter-based query write might not hand back a document at all - just a
+// write-result object. This is the one place that has to reconcile all of
+// that, kept separate so it's testable without spinning up Mongoose.
 export function resolveDocId(hookResult: unknown, execContext: unknown): string | undefined {
   const fromResult = idFieldOf(hookResult);
   if (fromResult) return fromResult;
@@ -29,7 +25,6 @@ function stringifyId(value: unknown): string | undefined {
   const asObject = value as { toString?: () => string };
   if (typeof asObject.toString !== "function") return undefined;
   const rendered = asObject.toString();
-  // a plain object with no custom toString renders as "[object Object]" —
-  // that's not an id, it's the absence of one (e.g. a $in-style filter clause)
+  // "[object Object]" means there was no real toString - not an id, e.g. a $in filter clause
   return rendered !== "[object Object]" ? rendered : undefined;
 }

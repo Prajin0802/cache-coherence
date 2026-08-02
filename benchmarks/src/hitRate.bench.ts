@@ -1,10 +1,6 @@
-/**
- * Quantifies cache-coherence's headline claim: under realistic (Zipfian)
- * key-access skew, how often does a read get served from the local or
- * remote tier instead of falling through to the origin?
- *
- * Requires a Redis instance reachable at REDIS_URL (default localhost:6379).
- */
+// Headline number #1: under realistic (Zipfian) access skew, what fraction
+// of reads actually get served from cache instead of falling through?
+// Needs Redis at REDIS_URL (default localhost:6379).
 import { Redis } from "ioredis";
 import { RedisRemoteStore, TwoTierCache, noopMetrics } from "cache-coherence";
 import type { MetricsRecorder } from "cache-coherence";
@@ -34,7 +30,7 @@ function countingMetrics(counts: Counts): MetricsRecorder {
   };
 }
 
-/** Stand-in origin: deterministic "load" per key, with a small simulated latency. */
+/** Fake origin - deterministic value per key, no real backing store needed for a hit-rate measurement. */
 async function loadFromOrigin(key: number): Promise<string> {
   return JSON.stringify({ key, payload: `value-for-${key}` });
 }
@@ -74,8 +70,8 @@ async function main(): Promise<void> {
         `warmup=${WARMUP_REQUESTS} measured=${MEASURED_REQUESTS}`,
     );
 
-    // Warmup phase populates the cache; its outcomes don't count toward the
-    // reported hit rate, which should reflect a cache already at steady state.
+    // warmup fills the cache - none of this counts toward the reported
+    // rate, which should reflect steady state, not a cold start
     const warmupGen = new ZipfianGenerator({ n: KEYSPACE, theta: THETA, seed: 1 });
     await runPhase(cache, warmupGen, WARMUP_REQUESTS);
     counts["local-hit"] = 0;

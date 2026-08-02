@@ -8,7 +8,7 @@ export interface LatencyStats {
   p99Ms: number;
 }
 
-/** Summarizes a batch of latency samples (milliseconds). Mutates nothing; sorts a copy. */
+/** Summarizes a batch of latency samples in ms. Doesn't touch the input array - sorts a copy. */
 export function summarize(samplesMs: number[]): LatencyStats {
   if (samplesMs.length === 0) {
     throw new RangeError("cannot summarize an empty sample set");
