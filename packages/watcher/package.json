@@ -1,6 +1,6 @@
 {
   "name": "cache-coherence-watcher",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Standalone MongoDB change-stream watcher for cache-coherence: catches writes from any source, including ones that never touch the app's own Mongoose model.",
   "type": "module",
   "main": "./dist/index.js",
