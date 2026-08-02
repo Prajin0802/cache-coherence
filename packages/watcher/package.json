@@ -15,6 +15,13 @@
     }
   },
   "files": ["dist"],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Prajin0802/cache-coherence.git",
+    "directory": "packages/watcher"
+  },
+  "homepage": "https://github.com/Prajin0802/cache-coherence#readme",
+  "bugs": "https://github.com/Prajin0802/cache-coherence/issues",
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "test:unit": "vitest run test/unit",

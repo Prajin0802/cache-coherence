@@ -2,6 +2,11 @@
   "name": "cache-coherence-monorepo",
   "private": true,
   "version": "0.0.0",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Prajin0802/cache-coherence.git"
+  },
   "workspaces": [
     "packages/*",
     "examples/*",
