@@ -115,6 +115,13 @@ export async function startChangeStreamConsumer(
   let openPromise: Promise<void> | undefined;
   let attempt = 0;
   let lastToken: unknown = await resumeTokenStore.load(collectionName);
+  // handleChange() runs fire-and-forget off the stream's "change" listener
+  // (a listener can't be async), so a change event that's still mid-handling
+  // - most notably its resumeTokenStore.save() Mongo write - has to be
+  // tracked here and drained by close(). Otherwise close() can return (and
+  // the caller can go on to close the shared MongoClient) while that write
+  // is still in flight, turning it into an unhandled rejection.
+  const pendingHandlers = new Set<Promise<void>>();
 
   async function handleChange(change: ChangeStreamEvent): Promise<void> {
     attempt = 0;
@@ -157,7 +164,9 @@ export async function startChangeStreamConsumer(
     const stream = await watchable.watch(WATCH_PIPELINE, watchOptions);
     currentStream = stream;
     stream.on("change", (change) => {
-      void handleChange(change);
+      const handled = handleChange(change);
+      pendingHandlers.add(handled);
+      handled.finally(() => pendingHandlers.delete(handled)).catch(() => {});
     });
     stream.on("error", (err) => {
       void handleError(err);
@@ -177,6 +186,10 @@ export async function startChangeStreamConsumer(
       // in-flight operation as an unhandled rejection nobody is watching.
       if (openPromise) await openPromise.catch(() => {});
       if (currentStream) await currentStream.close();
+      // drain any change handler still mid-flight (in particular its
+      // resumeTokenStore.save() Mongo write) before the caller can close
+      // the shared MongoClient out from under it
+      await Promise.allSettled(pendingHandlers);
     },
   };
 }
