@@ -9,7 +9,13 @@
 
 import { MongoClient, ObjectId } from "mongodb";
 
-const uri = process.env.MONGO_URI ?? "mongodb://localhost:27017/inventory-demo?replicaSet=rs0";
+// directConnection, not replicaSet=rs0: this script runs on the host, and
+// the replica set was initiated with member host "mongo:27017" (docker
+// compose's internal service DNS) — a replicaSet-aware connection string
+// does SDAM discovery, learns that hostname, and then fails to resolve it
+// from outside the docker network. A direct connection to the single node
+// skips discovery entirely and works from the host as documented.
+const uri = process.env.MONGO_URI ?? "mongodb://localhost:27017/inventory-demo?directConnection=true";
 const productId = process.argv[2];
 const newStock = Number(process.argv[3] ?? Math.floor(Math.random() * 1000));
 
