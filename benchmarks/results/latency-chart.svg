@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="200" viewBox="0 0 640 200">
+  <rect width="640" height="200" fill="white" />
+  <text x="320" y="16" text-anchor="middle" font-size="14" font-family="sans-serif" fill="#333" font-weight="bold">p50 read latency (lower is better)</text>
+  
+    <text x="170" y="45" text-anchor="end" font-size="14" font-family="sans-serif" fill="#333">Uncached (origin)</text>
+    <rect x="180" y="20" width="196.93964804939534" height="40" fill="#c0392b" rx="4" />
+    <text x="384.9396480493954" y="45" font-size="14" font-family="sans-serif" fill="#333">0.072ms</text>
+
+    <text x="170" y="105" text-anchor="end" font-size="14" font-family="sans-serif" fill="#333">Cached, remote hit</text>
+    <rect x="180" y="80" width="380" height="40" fill="#e67e22" rx="4" />
+    <text x="568" y="105" font-size="14" font-family="sans-serif" fill="#333">0.139ms</text>
+
+    <text x="170" y="165" text-anchor="end" font-size="14" font-family="sans-serif" fill="#333">Cached, local hit</text>
+    <rect x="180" y="140" width="2.3892158334617792" height="40" fill="#27ae60" rx="4" />
+    <text x="190.38921583346178" y="165" font-size="14" font-family="sans-serif" fill="#333">0.001ms</text>
+</svg>
