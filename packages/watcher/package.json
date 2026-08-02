@@ -1,12 +1,12 @@
 {
   "name": "cache-coherence-watcher",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Standalone MongoDB change-stream watcher for cache-coherence: catches writes from any source, including ones that never touch the app's own Mongoose model.",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "bin": {
-    "cache-coherence-watcher": "./dist/cli.js"
+    "cache-coherence-watcher": "dist/cli.js"
   },
   "exports": {
     ".": {
@@ -14,7 +14,9 @@
       "default": "./dist/index.js"
     }
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Prajin0802/cache-coherence.git",
@@ -28,7 +30,7 @@
     "test:integration": "vitest run test/integration"
   },
   "dependencies": {
-    "cache-coherence": "^0.1.0",
+    "cache-coherence": "^1.0.0",
     "express": "^4.18.2",
     "mongodb": "^6.8.0",
     "ioredis": "^5.4.1",

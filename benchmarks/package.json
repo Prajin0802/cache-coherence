@@ -14,8 +14,8 @@
     "test:unit": "vitest run test/unit"
   },
   "dependencies": {
-    "cache-coherence": "^0.1.0",
-    "cache-coherence-watcher": "^0.1.0",
+    "cache-coherence": "^1.0.0",
+    "cache-coherence-watcher": "^1.0.0",
     "ioredis": "^5.4.1",
     "mongodb": "^6.8.0"
   },

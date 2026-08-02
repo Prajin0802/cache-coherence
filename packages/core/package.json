@@ -1,6 +1,6 @@
 {
   "name": "cache-coherence",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Structural cache invalidation for Mongoose: write hooks that keep a two-tier cache honest, with a companion change-stream watcher for writes the hooks never see.",
   "type": "module",
   "main": "./dist/index.js",
